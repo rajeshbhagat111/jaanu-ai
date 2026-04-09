@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Mic, MicOff, Power, Globe, Sparkles, AlertCircle, ExternalLink, CheckCircle2, Settings2, ChevronDown } from "lucide-react";
+import { Mic, MicOff, Power, Globe, Sparkles, AlertCircle, ExternalLink, CheckCircle2, Settings2, ChevronDown, MessageSquare, Copy, Monitor } from "lucide-react";
 import { AudioStreamer, AudioPlayer } from "./lib/audio-streamer";
 import { LiveSession, SessionState } from "./lib/live-session";
 
@@ -108,6 +108,9 @@ export default function App() {
           if (name === "getJoke") message = "Preparing something funny...";
           else if (name === "whoAreYou") message = "Allow me to introduce myself...";
           else if (name === "getOpinion") message = `Thinking about ${args.topic}...`;
+          else if (name === "sendWhatsApp") message = `Preparing message for ${args.phone}...`;
+          else if (name === "copyToClipboard") message = "Copying to your clipboard...";
+          else if (name === "controlPC") message = `Executing PC command: ${args.action}...`;
           else message = WITTY_CONFIRMATIONS[Math.floor(Math.random() * WITTY_CONFIRMATIONS.length)];
 
           // Dynamic delay: base 400ms + 20ms per character, capped between 600ms and 1200ms
@@ -115,7 +118,7 @@ export default function App() {
 
           setTimeout(() => {
             setIsProcessing(false);
-            if (name === "openWebsite" || name === "getJoke" || name === "whoAreYou" || name === "getOpinion") {
+            if (name === "openWebsite" || name === "getJoke" || name === "whoAreYou" || name === "getOpinion" || name === "sendWhatsApp" || name === "copyToClipboard" || name === "controlPC") {
               setLastAction({ type: name, message });
               setTimeout(() => setLastAction(null), 2500);
             }
@@ -265,15 +268,17 @@ export default function App() {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             animate={{
-              scale: state === "speaking" ? [1, 1.08, 1] : 1,
-              background: state === "speaking" 
+              scale: state === "speaking" 
+                ? [1, 1.08, 1] 
+                : (state === "disconnected" || state === "connected")
+                ? [1, 1.03, 1]
+                : 1,
+              background: state === "speaking" || state === "disconnected" || state === "connected"
                 ? [
                     "linear-gradient(135deg, #9333ea 0%, #ec4899 100%)",
                     "linear-gradient(135deg, #ec4899 0%, #9333ea 100%)",
                     "linear-gradient(135deg, #9333ea 0%, #ec4899 100%)"
                   ]
-                : state === "disconnected"
-                ? "rgba(255, 255, 255, 0.05)"
                 : "linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)",
               boxShadow: state === "speaking" 
                 ? [
@@ -281,14 +286,30 @@ export default function App() {
                     "0 0 90px rgba(236, 72, 153, 0.8)", 
                     "0 0 60px rgba(147, 51, 234, 0.6)"
                   ] 
-                : state === "disconnected" 
-                ? "0 0 0px rgba(0,0,0,0)" 
+                : (state === "disconnected" || state === "connected")
+                ? [
+                    "0 0 30px rgba(147, 51, 234, 0.2)", 
+                    "0 0 50px rgba(236, 72, 153, 0.3)", 
+                    "0 0 30px rgba(147, 51, 234, 0.2)"
+                  ]
                 : "0 0 50px rgba(147, 51, 234, 0.5)",
             }}
             transition={{ 
-              scale: { repeat: Infinity, duration: 2, ease: "easeInOut" },
-              background: { repeat: Infinity, duration: 3, ease: "linear" },
-              boxShadow: { repeat: Infinity, duration: 2, ease: "easeInOut" }
+              scale: { 
+                repeat: Infinity, 
+                duration: state === "speaking" ? 2 : 8, 
+                ease: "easeInOut" 
+              },
+              background: { 
+                repeat: Infinity, 
+                duration: state === "speaking" ? 3 : 12, 
+                ease: "linear" 
+              },
+              boxShadow: { 
+                repeat: Infinity, 
+                duration: state === "speaking" ? 2 : 8, 
+                ease: "easeInOut" 
+              }
             }}
             className={`relative w-48 h-48 rounded-full flex items-center justify-center transition-all duration-500 ${
               state === "disconnected" 
@@ -434,6 +455,12 @@ export default function App() {
                     <Sparkles className="w-9 h-9 text-purple-200" />
                   ) : lastAction.type === "getOpinion" ? (
                     <Sparkles className="w-9 h-9 text-blue-200" />
+                  ) : lastAction.type === "sendWhatsApp" ? (
+                    <MessageSquare className="w-9 h-9 text-green-300" />
+                  ) : lastAction.type === "copyToClipboard" ? (
+                    <Copy className="w-9 h-9 text-blue-300" />
+                  ) : lastAction.type === "controlPC" ? (
+                    <Monitor className="w-9 h-9 text-red-300" />
                   ) : (
                     <CheckCircle2 className="w-9 h-9 text-purple-200" />
                   )}

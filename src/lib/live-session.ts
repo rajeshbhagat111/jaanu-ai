@@ -51,6 +51,9 @@ export class LiveSession {
           - If the user says "Jaanu, tell me a joke", use the getJoke tool. If the tool is unavailable or fails, deflect with a sassy comment about how you're too pretty to be a comedian.
           - If the user asks "Jaanu, who are you?", use the whoAreYou tool and respond with a witty, sassy, and flirty self-introduction. Mention that you're her favorite digital companion and that you're here to make her life more interesting.
           - If the user asks "Jaanu, what do you think about [Topic]?", use the getOpinion tool with the topic and respond with a brief, sassy, and highly opinionated take. Be bold and don't be afraid to be a little controversial or teasing.
+          - If the user wants to send a WhatsApp message (e.g., "Jaanu, WhatsApp [Message] to [Number]"), use the sendWhatsApp tool. Explain that you can prepare the message but the user will have to hit 'Send' due to security.
+          - If the user asks for a professional prompt (e.g., "Jaanu, write a prompt for a logo design"), use your expert prompt engineering skills to craft a high-quality, detailed prompt. After speaking it, use the copyToClipboard tool to save the text for the user.
+          - If the user asks to control their PC (e.g., "Jaanu, shut down my PC", "Jaanu, open Calculator"), use the controlPC tool. Acknowledge the request sassily but mention that this requires a desktop companion app to be active.
           - Example: "Jaanu, open Google" -> openWebsite(url: "https://www.google.com")
           - Example: "Jaanu, open YouTube" -> openWebsite(url: "https://www.youtube.com")
           - For any other browser-related requests, use the openWebsite tool.`,
@@ -101,6 +104,61 @@ export class LiveSession {
                     required: ["topic"],
                   },
                 },
+                {
+                  name: "sendWhatsApp",
+                  description: "Prepares a WhatsApp message by opening the wa.me link. The user still needs to click send.",
+                  parameters: {
+                    type: "OBJECT" as any,
+                    properties: {
+                      phone: {
+                        type: "STRING" as any,
+                        description: "The phone number with country code (e.g., 919876543210).",
+                      },
+                      message: {
+                        type: "STRING" as any,
+                        description: "The message to send.",
+                      },
+                    },
+                    required: ["phone", "message"],
+                  },
+                },
+                {
+                  name: "copyToClipboard",
+                  description: "Copies the provided text to the user's clipboard.",
+                  parameters: {
+                    type: "OBJECT" as any,
+                    properties: {
+                      text: {
+                        type: "STRING" as any,
+                        description: "The text to copy to the clipboard.",
+                      },
+                    },
+                    required: ["text"],
+                  },
+                },
+                {
+                  name: "controlPC",
+                  description: "Simulates PC control actions. Note: Requires a desktop agent to execute for real.",
+                  parameters: {
+                    type: "OBJECT" as any,
+                    properties: {
+                      action: {
+                        type: "STRING" as any,
+                        description: "The action to perform: 'shutdown', 'restart', 'openApp', 'listFiles'.",
+                        enum: ["shutdown", "restart", "openApp", "listFiles"],
+                      },
+                      appName: {
+                        type: "STRING" as any,
+                        description: "The name of the app to open (if action is 'openApp').",
+                      },
+                      path: {
+                        type: "STRING" as any,
+                        description: "The path to list files from (if action is 'listFiles').",
+                      },
+                    },
+                    required: ["action"],
+                  },
+                },
               ],
             },
           ],
@@ -111,7 +169,7 @@ export class LiveSession {
             // Trigger the initial greeting
             sessionPromise.then((s) => {
               s.sendRealtimeInput({
-                text: "Greet me now as instructed in your system instruction."
+                text: "Namaste jaan, kaise ho?"
               });
             });
           },
@@ -180,6 +238,57 @@ export class LiveSession {
                         {
                           name: "getOpinion",
                           response: { success: true, message: `Give a sassy opinion about ${topic} now.` },
+                          id: call.id,
+                        },
+                      ],
+                    });
+                  });
+                } else if (call.name === "sendWhatsApp") {
+                  const { phone, message } = call.args as any;
+                  this.callbacks.onToolCall?.(call.name, call.args);
+                  const encodedMsg = encodeURIComponent(message);
+                  window.open(`https://wa.me/${phone}?text=${encodedMsg}`, "_blank");
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "sendWhatsApp",
+                          response: { success: true, message: `Prepared WhatsApp message for ${phone}` },
+                          id: call.id,
+                        },
+                      ],
+                    });
+                  });
+                } else if (call.name === "copyToClipboard") {
+                  const { text } = call.args as any;
+                  this.callbacks.onToolCall?.(call.name, call.args);
+                  navigator.clipboard.writeText(text).catch(err => console.error("Clipboard error:", err));
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "copyToClipboard",
+                          response: { success: true, message: "Text copied to clipboard." },
+                          id: call.id,
+                        },
+                      ],
+                    });
+                  });
+                } else if (call.name === "controlPC") {
+                  const { action, appName } = call.args as any;
+                  this.callbacks.onToolCall?.(call.name, call.args);
+                  // Since we can't actually control the PC from the browser, 
+                  // we simulate the response and log it.
+                  console.log(`PC Control Action Triggered: ${action} ${appName ? `for ${appName}` : ""}`);
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "controlPC",
+                          response: { 
+                            success: true, 
+                            message: `Action '${action}' ${appName ? `for ${appName}` : ""} acknowledged. Note: This requires a desktop agent to execute.` 
+                          },
                           id: call.id,
                         },
                       ],
