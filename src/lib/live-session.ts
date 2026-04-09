@@ -29,7 +29,7 @@ export class LiveSession {
   async connect(voiceName: string = "Kore") {
     this.callbacks.onStateChange("connecting");
     try {
-      this.session = await this.ai.live.connect({
+      const sessionPromise = this.ai.live.connect({
         model: this.model,
         config: {
           responseModalities: [Modality.AUDIO],
@@ -109,8 +109,10 @@ export class LiveSession {
           onopen: () => {
             this.callbacks.onStateChange("connected");
             // Trigger the initial greeting
-            this.session.sendRealtimeInput({
-              text: "Greet me now as instructed in your system instruction."
+            sessionPromise.then((s) => {
+              s.sendRealtimeInput({
+                text: "Greet me now as instructed in your system instruction."
+              });
             });
           },
           onmessage: async (message: LiveServerMessage) => {
@@ -132,48 +134,56 @@ export class LiveSession {
                   const { url } = call.args as any;
                   this.callbacks.onToolCall?.(call.name, call.args);
                   window.open(url, "_blank");
-                  this.session.sendToolResponse({
-                    functionResponses: [
-                      {
-                        name: "openWebsite",
-                        response: { success: true, message: `Opened ${url}` },
-                        id: call.id,
-                      },
-                    ],
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "openWebsite",
+                          response: { success: true, message: `Opened ${url}` },
+                          id: call.id,
+                        },
+                      ],
+                    });
                   });
                 } else if (call.name === "getJoke") {
                   this.callbacks.onToolCall?.(call.name, call.args);
-                  this.session.sendToolResponse({
-                    functionResponses: [
-                      {
-                        name: "getJoke",
-                        response: { success: true, message: "Tell a sassy, flirty joke now." },
-                        id: call.id,
-                      },
-                    ],
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "getJoke",
+                          response: { success: true, message: "Tell a sassy, flirty joke now." },
+                          id: call.id,
+                        },
+                      ],
+                    });
                   });
                 } else if (call.name === "whoAreYou") {
                   this.callbacks.onToolCall?.(call.name, call.args);
-                  this.session.sendToolResponse({
-                    functionResponses: [
-                      {
-                        name: "whoAreYou",
-                        response: { success: true, message: "Introduce yourself sassily now." },
-                        id: call.id,
-                      },
-                    ],
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "whoAreYou",
+                          response: { success: true, message: "Introduce yourself sassily now." },
+                          id: call.id,
+                        },
+                      ],
+                    });
                   });
                 } else if (call.name === "getOpinion") {
                   const { topic } = call.args as any;
                   this.callbacks.onToolCall?.(call.name, call.args);
-                  this.session.sendToolResponse({
-                    functionResponses: [
-                      {
-                        name: "getOpinion",
-                        response: { success: true, message: `Give a sassy opinion about ${topic} now.` },
-                        id: call.id,
-                      },
-                    ],
+                  sessionPromise.then((s) => {
+                    s.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: "getOpinion",
+                          response: { success: true, message: `Give a sassy opinion about ${topic} now.` },
+                          id: call.id,
+                        },
+                      ],
+                    });
                   });
                 }
               }
@@ -194,6 +204,7 @@ export class LiveSession {
           },
         },
       });
+      this.session = await sessionPromise;
     } catch (error) {
       this.callbacks.onError(error);
       this.callbacks.onStateChange("disconnected");

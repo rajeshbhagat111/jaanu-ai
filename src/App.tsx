@@ -103,20 +103,23 @@ export default function App() {
         },
         onToolCall: (name, args) => {
           setIsProcessing(true);
+          
+          let message = "";
+          if (name === "getJoke") message = "Preparing something funny...";
+          else if (name === "whoAreYou") message = "Allow me to introduce myself...";
+          else if (name === "getOpinion") message = `Thinking about ${args.topic}...`;
+          else message = WITTY_CONFIRMATIONS[Math.floor(Math.random() * WITTY_CONFIRMATIONS.length)];
+
+          // Dynamic delay: base 400ms + 20ms per character, capped between 600ms and 1200ms
+          const dynamicDelay = Math.min(Math.max(400 + (message.length * 20), 600), 1200);
+
           setTimeout(() => {
             setIsProcessing(false);
             if (name === "openWebsite" || name === "getJoke" || name === "whoAreYou" || name === "getOpinion") {
-              const randomWitty = WITTY_CONFIRMATIONS[Math.floor(Math.random() * WITTY_CONFIRMATIONS.length)];
-              setLastAction({ 
-                type: name, 
-                message: name === "getJoke" ? "Preparing something funny..." : 
-                         name === "whoAreYou" ? "Allow me to introduce myself..." :
-                         name === "getOpinion" ? `Thinking about ${args.topic}...` :
-                         randomWitty 
-              });
+              setLastAction({ type: name, message });
               setTimeout(() => setLastAction(null), 2500);
             }
-          }, 800);
+          }, dynamicDelay);
         },
         onError: (err) => {
           console.error("Session Error:", err);
