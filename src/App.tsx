@@ -5,14 +5,48 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Mic, MicOff, Power, Globe, Sparkles, AlertCircle } from "lucide-react";
+import { Mic, MicOff, Power, Globe, Sparkles, AlertCircle, ExternalLink, CheckCircle2, Settings2, ChevronDown } from "lucide-react";
 import { AudioStreamer, AudioPlayer } from "./lib/audio-streamer";
 import { LiveSession, SessionState } from "./lib/live-session";
+
+const WITTY_CONFIRMATIONS = [
+  "Done, babe. Anything else?",
+  "On it! Don't get lost.",
+  "Opened it. You're welcome.",
+  "There you go. Happy now?",
+  "Consider it done, gorgeous.",
+  "I'm so good at this, right?",
+  "Magic! It's open now.",
+  "Your wish is my command, honey.",
+  "I made it look easy, didn't I?",
+  "Boom. Handled like a pro.",
+  "You're lucky I'm so fast.",
+  "Don't blink, you might miss me.",
+  "Always happy to help my favorite.",
+  "I'm basically a genius, I know.",
+  "Task complete. Reward me later?",
+  "I've got your back, always.",
+  "Easy peasy for someone like me.",
+  "Just doing what I do best.",
+  "You're welcome, sweetie.",
+  "Another one for the win!",
+];
+
+const AVAILABLE_VOICES = [
+  { id: "Kore", name: "Kore (Warm)", description: "Soft and engaging" },
+  { id: "Zephyr", name: "Zephyr (Breezy)", description: "Light and airy" },
+  { id: "Puck", name: "Puck (Playful)", description: "Witty and sharp" },
+  { id: "Charon", name: "Charon (Deep)", description: "Calm and steady" },
+  { id: "Fenrir", name: "Fenrir (Bold)", description: "Strong and clear" },
+];
 
 export default function App() {
   const [state, setState] = useState<SessionState>("disconnected");
   const [error, setError] = useState<string | null>(null);
   const [isKeySelected, setIsKeySelected] = useState(true); // Default to true, check on mount
+  const [selectedVoice, setSelectedVoice] = useState("Kore");
+  const [showVoicePicker, setShowVoicePicker] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const sessionRef = useRef<LiveSession | null>(null);
   const streamerRef = useRef<AudioStreamer | null>(null);
@@ -38,7 +72,7 @@ export default function App() {
     }
   };
 
-  const [lastAction, setLastAction] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<{ type: string; message: string } | null>(null);
 
   const startSession = useCallback(async () => {
     if (!apiKey && !isKeySelected) {
@@ -68,10 +102,21 @@ export default function App() {
           playerRef.current?.stop();
         },
         onToolCall: (name, args) => {
-          if (name === "openWebsite") {
-            setLastAction(`Opening ${args.url}...`);
-            setTimeout(() => setLastAction(null), 3000);
-          }
+          setIsProcessing(true);
+          setTimeout(() => {
+            setIsProcessing(false);
+            if (name === "openWebsite" || name === "getJoke" || name === "whoAreYou" || name === "getOpinion") {
+              const randomWitty = WITTY_CONFIRMATIONS[Math.floor(Math.random() * WITTY_CONFIRMATIONS.length)];
+              setLastAction({ 
+                type: name, 
+                message: name === "getJoke" ? "Preparing something funny..." : 
+                         name === "whoAreYou" ? "Allow me to introduce myself..." :
+                         name === "getOpinion" ? `Thinking about ${args.topic}...` :
+                         randomWitty 
+              });
+              setTimeout(() => setLastAction(null), 2500);
+            }
+          }, 800);
         },
         onError: (err) => {
           console.error("Session Error:", err);
@@ -80,7 +125,7 @@ export default function App() {
         },
       });
 
-      await sessionRef.current.connect();
+      await sessionRef.current.connect(selectedVoice);
     } catch (err) {
       console.error("Start Error:", err);
       setError("Failed to connect to Jaanu.");
@@ -118,14 +163,64 @@ export default function App() {
           <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
           <span className="text-xs font-mono tracking-widest uppercase opacity-50">Jaanu Live v1.0</span>
         </div>
-        {!isKeySelected && (
-          <button 
-            onClick={handleSelectKey}
-            className="text-[10px] uppercase tracking-tighter border border-white/20 px-3 py-1 rounded-full hover:bg-white/10 transition-colors"
-          >
-            Select API Key
-          </button>
-        )}
+        
+        <div className="flex items-center gap-4">
+          <div className="relative">
+            <button 
+              onClick={() => setShowVoicePicker(!showVoicePicker)}
+              className="flex items-center gap-2 text-[10px] uppercase tracking-widest bg-white/5 border border-white/10 px-3 py-1.5 rounded-full hover:bg-white/10 transition-colors"
+            >
+              <Settings2 className="w-3 h-3" />
+              {selectedVoice}
+              <ChevronDown className={`w-3 h-3 transition-transform ${showVoicePicker ? "rotate-180" : ""}`} />
+            </button>
+
+            <AnimatePresence>
+              {showVoicePicker && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  className="absolute top-full mt-2 right-0 w-48 bg-[#121212] border border-white/10 rounded-xl overflow-hidden shadow-2xl z-20"
+                >
+                  {AVAILABLE_VOICES.map((voice) => (
+                    <button
+                      key={voice.id}
+                      onClick={() => {
+                        setSelectedVoice(voice.id);
+                        setShowVoicePicker(false);
+                        if (state !== "disconnected") {
+                          stopSession();
+                          setError("Voice changed. Restarting session...");
+                          setTimeout(() => startSession(), 1000);
+                        }
+                      }}
+                      className={`w-full px-4 py-3 text-left hover:bg-white/5 transition-colors flex flex-col gap-0.5 ${
+                        selectedVoice === voice.id ? "bg-purple-500/10" : ""
+                      }`}
+                    >
+                      <span className={`text-[11px] font-medium ${selectedVoice === voice.id ? "text-purple-400" : "text-white"}`}>
+                        {voice.name}
+                      </span>
+                      <span className="text-[9px] text-white/40 uppercase tracking-tighter">
+                        {voice.description}
+                      </span>
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {!isKeySelected && (
+            <button 
+              onClick={handleSelectKey}
+              className="text-[10px] uppercase tracking-tighter border border-white/20 px-3 py-1 rounded-full hover:bg-white/10 transition-colors"
+            >
+              Select API Key
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Content */}
@@ -139,23 +234,23 @@ export default function App() {
                 <motion.div
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ 
-                    scale: state === "speaking" ? [1, 1.3, 1] : 1,
-                    opacity: state === "speaking" ? [0.3, 0.5, 0.3] : 0.3,
+                    scale: state === "speaking" ? [1, 1.5, 1] : 1,
+                    opacity: state === "speaking" ? [0.4, 0.7, 0.4] : 0.3,
                     backgroundColor: state === "speaking" 
-                      ? ["rgba(147, 51, 234, 0.3)", "rgba(236, 72, 153, 0.4)", "rgba(147, 51, 234, 0.3)"] 
+                      ? ["rgba(147, 51, 234, 0.4)", "rgba(236, 72, 153, 0.6)", "rgba(147, 51, 234, 0.4)"] 
                       : "rgba(147, 51, 234, 0.3)",
                   }}
-                  transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-                  className="absolute inset-0 blur-[80px] rounded-full"
+                  transition={{ repeat: Infinity, duration: 2.5, ease: "easeInOut" }}
+                  className="absolute inset-0 blur-[100px] rounded-full"
                 />
                 <motion.div
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ 
-                    scale: state === "listening" ? [1, 1.15, 1] : 1,
-                    opacity: 0.2,
+                    scale: state === "listening" ? [1, 1.2, 1] : 1,
+                    opacity: state === "listening" ? 0.3 : 0.2,
                   }}
                   transition={{ repeat: Infinity, duration: 2 }}
-                  className="absolute inset-0 bg-blue-600/20 blur-[50px] rounded-full"
+                  className="absolute inset-0 bg-blue-600/30 blur-[60px] rounded-full"
                 />
               </>
             )}
@@ -167,12 +262,21 @@ export default function App() {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             animate={{
-              scale: state === "speaking" ? [1, 1.05, 1] : 1,
+              scale: state === "speaking" ? [1, 1.08, 1] : 1,
+              background: state === "speaking" 
+                ? [
+                    "linear-gradient(135deg, #9333ea 0%, #ec4899 100%)",
+                    "linear-gradient(135deg, #ec4899 0%, #9333ea 100%)",
+                    "linear-gradient(135deg, #9333ea 0%, #ec4899 100%)"
+                  ]
+                : state === "disconnected"
+                ? "rgba(255, 255, 255, 0.05)"
+                : "linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)",
               boxShadow: state === "speaking" 
                 ? [
-                    "0 0 50px rgba(147, 51, 234, 0.5)", 
-                    "0 0 70px rgba(236, 72, 153, 0.7)", 
-                    "0 0 50px rgba(147, 51, 234, 0.5)"
+                    "0 0 60px rgba(147, 51, 234, 0.6)", 
+                    "0 0 90px rgba(236, 72, 153, 0.8)", 
+                    "0 0 60px rgba(147, 51, 234, 0.6)"
                   ] 
                 : state === "disconnected" 
                 ? "0 0 0px rgba(0,0,0,0)" 
@@ -180,14 +284,13 @@ export default function App() {
             }}
             transition={{ 
               scale: { repeat: Infinity, duration: 2, ease: "easeInOut" },
+              background: { repeat: Infinity, duration: 3, ease: "linear" },
               boxShadow: { repeat: Infinity, duration: 2, ease: "easeInOut" }
             }}
             className={`relative w-48 h-48 rounded-full flex items-center justify-center transition-all duration-500 ${
               state === "disconnected" 
-                ? "bg-white/5 border border-white/10" 
-                : state === "speaking"
-                ? "bg-gradient-to-br from-purple-500 to-pink-500"
-                : "bg-gradient-to-br from-purple-600 to-blue-600"
+                ? "border border-white/10" 
+                : "border-0"
             }`}
           >
             <div className="absolute inset-0 rounded-full bg-black/20 backdrop-blur-sm" />
@@ -243,18 +346,110 @@ export default function App() {
               : "Connecting to the grid..."}
           </p>
 
-          <AnimatePresence>
-            {lastAction && (
+          <AnimatePresence mode="wait">
+            {isProcessing ? (
               <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                className="inline-flex items-center gap-2 bg-white/10 border border-white/20 px-4 py-2 rounded-full text-[10px] uppercase tracking-widest text-purple-400"
+                key="processing"
+                initial={{ opacity: 0, y: 20, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.9 }}
+                className="mt-6 flex flex-col items-center gap-3"
               >
-                <Globe className="w-3 h-3" />
-                {lastAction}
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }}
+                  className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-white/30 backdrop-blur-sm"
+                >
+                  <Settings2 className="w-6 h-6" />
+                </motion.div>
+                <span className="text-[10px] uppercase tracking-[0.2em] font-medium text-white/30 animate-pulse">
+                  Jaanu is thinking...
+                </span>
               </motion.div>
-            )}
+            ) : lastAction ? (
+              <motion.div
+                key="action"
+                initial={{ opacity: 0, y: 30, scale: 0.7 }}
+                animate={{ 
+                  opacity: 1, 
+                  y: 0, 
+                  scale: 1,
+                  transition: {
+                    type: "spring",
+                    stiffness: 400,
+                    damping: 25
+                  }
+                }}
+                exit={{ opacity: 0, scale: 0.5, y: -20, transition: { duration: 0.3 } }}
+                className="mt-6 relative flex flex-col items-center gap-4"
+              >
+                {/* Particle Effects */}
+                <div className="absolute inset-0 pointer-events-none">
+                  {[...Array(8)].map((_, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                      animate={{ 
+                        opacity: [0, 1, 0], 
+                        scale: [0, 1, 0.5],
+                        x: (Math.random() - 0.5) * 100,
+                        y: (Math.random() - 0.5) * 100,
+                      }}
+                      transition={{ 
+                        duration: 1.5, 
+                        repeat: Infinity, 
+                        delay: i * 0.1,
+                        ease: "easeOut"
+                      }}
+                      className="absolute left-1/2 top-1/2 w-1.5 h-1.5 rounded-full bg-pink-400/60 blur-[1px]"
+                    />
+                  ))}
+                </div>
+
+                <motion.div 
+                  animate={{ 
+                    rotateY: [0, 180, 360],
+                    scale: [1, 1.1, 1],
+                    boxShadow: [
+                      "0 0 20px rgba(236, 72, 153, 0.2)",
+                      "0 0 40px rgba(147, 51, 234, 0.4)",
+                      "0 0 20px rgba(236, 72, 153, 0.2)"
+                    ]
+                  }}
+                  transition={{ 
+                    rotateY: { duration: 3, repeat: Infinity, ease: "linear" },
+                    scale: { duration: 2, repeat: Infinity, ease: "easeInOut" },
+                    boxShadow: { duration: 2, repeat: Infinity, ease: "easeInOut" }
+                  }}
+                  className="w-16 h-16 rounded-3xl bg-gradient-to-br from-pink-500/40 to-purple-600/40 border border-white/20 flex items-center justify-center text-white backdrop-blur-xl relative z-10"
+                >
+                  {lastAction.type === "openWebsite" ? (
+                    <Globe className="w-9 h-9 text-pink-200" />
+                  ) : lastAction.type === "getJoke" ? (
+                    <Sparkles className="w-9 h-9 text-yellow-200" />
+                  ) : lastAction.type === "whoAreYou" ? (
+                    <Sparkles className="w-9 h-9 text-purple-200" />
+                  ) : lastAction.type === "getOpinion" ? (
+                    <Sparkles className="w-9 h-9 text-blue-200" />
+                  ) : (
+                    <CheckCircle2 className="w-9 h-9 text-purple-200" />
+                  )}
+                </motion.div>
+                
+                <motion.div
+                  initial={{ opacity: 0, filter: "blur(10px)" }}
+                  animate={{ opacity: 1, filter: "blur(0px)" }}
+                  transition={{ delay: 0.2 }}
+                  className="px-6 py-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-2xl flex items-center gap-3 shadow-[0_8px_32px_rgba(0,0,0,0.4)] relative z-10"
+                >
+                  <Sparkles className="w-4 h-4 text-pink-400 animate-pulse" />
+                  <span className="text-sm font-medium text-pink-100 tracking-wide italic">
+                    "{lastAction.message}"
+                  </span>
+                  <Sparkles className="w-4 h-4 text-purple-400 animate-pulse" />
+                </motion.div>
+              </motion.div>
+            ) : null}
           </AnimatePresence>
         </div>
 
