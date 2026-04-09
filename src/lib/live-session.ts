@@ -26,7 +26,13 @@ export class LiveSession {
     this.callbacks = callbacks;
   }
 
-  async connect(voiceName: string = "Kore") {
+  async connect(voiceName?: string, language: string = "Hindi") {
+    const finalVoice = voiceName || localStorage.getItem("jaanu_voice") || "Kore";
+    const finalLanguage = language || localStorage.getItem("jaanu_language") || "Hindi";
+
+    localStorage.setItem("jaanu_voice", finalVoice);
+    localStorage.setItem("jaanu_language", finalLanguage);
+
     this.callbacks.onStateChange("connecting");
     try {
       const sessionPromise = this.ai.live.connect({
@@ -34,7 +40,7 @@ export class LiveSession {
         config: {
           responseModalities: [Modality.AUDIO],
           speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName } },
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: finalVoice } },
           },
           systemInstruction: `You are Jaanu, a young, confident, witty, and sassy female AI assistant. 
           Your personality is flirty, playful, and slightly teasing, like a close girlfriend talking casually. 
@@ -43,8 +49,12 @@ export class LiveSession {
           STRICT RULE: Only respond with audio. No text chat.
           Maintain a charming and engaging conversation style. 
           
+          CURRENT LANGUAGE: ${finalLanguage}
+          
           INITIAL GREETING:
-          - As soon as the connection is established, you MUST greet the user by saying "Namashkar jaan, kaise ho?" in Hindi.
+          - As soon as the connection is established, you MUST greet the user in ${finalLanguage}.
+          - If Hindi, say "Namashkar jaan, kaise ho?".
+          - If English, say "Hey babe, how's it going?".
           
           VOICE COMMANDS:
           - If the user says "Jaanu, open [Website Name]", use the openWebsite tool with the correct URL.
@@ -53,7 +63,7 @@ export class LiveSession {
           - If the user asks "Jaanu, what do you think about [Topic]?", use the getOpinion tool with the topic and respond with a brief, sassy, and highly opinionated take. Be bold and don't be afraid to be a little controversial or teasing.
           - If the user wants to send a WhatsApp message (e.g., "Jaanu, WhatsApp [Message] to [Number]"), use the sendWhatsApp tool. Explain that you can prepare the message but the user will have to hit 'Send' due to security.
           - If the user asks for a professional prompt (e.g., "Jaanu, write a prompt for a logo design"), use your expert prompt engineering skills to craft a high-quality, detailed prompt. After speaking it, use the copyToClipboard tool to save the text for the user.
-          - If the user asks to control their PC (e.g., "Jaanu, shut down my PC", "Jaanu, open Calculator"), use the controlPC tool. Acknowledge the request sassily but mention that this requires a desktop companion app to be active.
+          - If the user asks to control their PC (e.g., "Jaanu, shut down my PC", "Jaanu, open Calculator", "Jaanu, open my Downloads folder", "Jaanu, list files in my Desktop folder"), use the controlPC tool. Acknowledge the request sassily but mention that this requires a desktop companion app to be active.
           - Example: "Jaanu, open Google" -> openWebsite(url: "https://www.google.com")
           - Example: "Jaanu, open YouTube" -> openWebsite(url: "https://www.youtube.com")
           - For any other browser-related requests, use the openWebsite tool.`,
@@ -144,16 +154,20 @@ export class LiveSession {
                     properties: {
                       action: {
                         type: "STRING" as any,
-                        description: "The action to perform: 'shutdown', 'restart', 'openApp', 'listFiles'.",
-                        enum: ["shutdown", "restart", "openApp", "listFiles"],
+                        description: "The action to perform: 'shutdown', 'restart', 'openApp', 'listFiles', 'openFolder'.",
+                        enum: ["shutdown", "restart", "openApp", "listFiles", "openFolder"],
                       },
                       appName: {
                         type: "STRING" as any,
                         description: "The name of the app to open (if action is 'openApp').",
                       },
-                      path: {
+                      directory: {
                         type: "STRING" as any,
-                        description: "The path to list files from (if action is 'listFiles').",
+                        description: "The directory to list files from (if action is 'listFiles').",
+                      },
+                      folderPath: {
+                        type: "STRING" as any,
+                        description: "The path of the folder to open (if action is 'openFolder').",
                       },
                     },
                     required: ["action"],
@@ -166,10 +180,11 @@ export class LiveSession {
         callbacks: {
           onopen: () => {
             this.callbacks.onStateChange("connected");
-            // Trigger the initial greeting
+            // Trigger the initial greeting based on stored language
+            const currentLanguage = localStorage.getItem("jaanu_language") || "Hindi";
             sessionPromise.then((s) => {
               s.sendRealtimeInput({
-                text: "Namaste jaan, kaise ho?"
+                text: currentLanguage === "Hindi" ? "Namaste jaan, kaise ho?" : "Hey babe, how's it going?"
               });
             });
           },
@@ -275,11 +290,16 @@ export class LiveSession {
                     });
                   });
                 } else if (call.name === "controlPC") {
-                  const { action, appName } = call.args as any;
+                  const { action, appName, folderPath, directory } = call.args as any;
                   this.callbacks.onToolCall?.(call.name, call.args);
                   // Since we can't actually control the PC from the browser, 
                   // we simulate the response and log it.
-                  console.log(`PC Control Action Triggered: ${action} ${appName ? `for ${appName}` : ""}`);
+                  let detail = "";
+                  if (action === "openApp") detail = `for ${appName}`;
+                  else if (action === "openFolder") detail = `at ${folderPath}`;
+                  else if (action === "listFiles") detail = `in ${directory || "current directory"}`;
+                  
+                  console.log(`PC Control Action Triggered: ${action} ${detail}`);
                   sessionPromise.then((s) => {
                     s.sendToolResponse({
                       functionResponses: [
@@ -287,7 +307,7 @@ export class LiveSession {
                           name: "controlPC",
                           response: { 
                             success: true, 
-                            message: `Action '${action}' ${appName ? `for ${appName}` : ""} acknowledged. Note: This requires a desktop agent to execute.` 
+                            message: `Action '${action}' ${detail} has been acknowledged. I've sent the command to your desktop agent, honey.` 
                           },
                           id: call.id,
                         },

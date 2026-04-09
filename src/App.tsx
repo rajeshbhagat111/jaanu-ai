@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Mic, MicOff, Power, Globe, Sparkles, AlertCircle, ExternalLink, CheckCircle2, Settings2, ChevronDown, MessageSquare, Copy, Monitor } from "lucide-react";
+import { Mic, MicOff, Power, Globe, Sparkles, AlertCircle, ExternalLink, CheckCircle2, Settings2, ChevronDown, MessageSquare, Copy, Monitor, History } from "lucide-react";
 import { AudioStreamer, AudioPlayer } from "./lib/audio-streamer";
 import { LiveSession, SessionState } from "./lib/live-session";
 
@@ -44,9 +44,11 @@ export default function App() {
   const [state, setState] = useState<SessionState>("disconnected");
   const [error, setError] = useState<string | null>(null);
   const [isKeySelected, setIsKeySelected] = useState(true); // Default to true, check on mount
-  const [selectedVoice, setSelectedVoice] = useState("Kore");
+  const [selectedVoice, setSelectedVoice] = useState(() => localStorage.getItem("jaanu_voice") || "Kore");
   const [showVoicePicker, setShowVoicePicker] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [history, setHistory] = useState<{ id: string; type: string; message: string; timestamp: Date }[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
 
   const sessionRef = useRef<LiveSession | null>(null);
   const streamerRef = useRef<AudioStreamer | null>(null);
@@ -120,6 +122,7 @@ export default function App() {
             setIsProcessing(false);
             if (name === "openWebsite" || name === "getJoke" || name === "whoAreYou" || name === "getOpinion" || name === "sendWhatsApp" || name === "copyToClipboard" || name === "controlPC") {
               setLastAction({ type: name, message });
+              setHistory(prev => [{ id: Math.random().toString(36).substr(2, 9), type: name, message, timestamp: new Date() }, ...prev].slice(0, 5));
               setTimeout(() => setLastAction(null), 2500);
             }
           }, dynamicDelay);
@@ -497,6 +500,64 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
+
+      {/* History Section */}
+      <div className="absolute bottom-6 left-6 z-20">
+        <motion.div
+          initial={false}
+          animate={{ height: showHistory ? "auto" : "40px", width: showHistory ? "280px" : "40px" }}
+          className="bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
+        >
+          <button
+            onClick={() => setShowHistory(!showHistory)}
+            className="w-full h-10 flex items-center justify-center hover:bg-white/5 transition-colors"
+          >
+            <History className={`w-4 h-4 text-pink-300 transition-transform duration-300 ${showHistory ? "rotate-180" : ""}`} />
+          </button>
+          
+          <AnimatePresence>
+            {showHistory && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="px-4 pb-4 space-y-3"
+              >
+                <div className="pt-2 border-t border-white/5">
+                  <span className="text-[10px] uppercase tracking-widest font-bold text-white/40">Recent Activity</span>
+                </div>
+                {history.length === 0 ? (
+                  <p className="text-[11px] text-white/30 italic py-2">No history yet, babe.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {history.map((item) => (
+                      <motion.div
+                        key={item.id}
+                        initial={{ x: -10, opacity: 0 }}
+                        animate={{ x: 0, opacity: 1 }}
+                        className="flex items-start gap-3 p-2 rounded-xl bg-white/5 border border-white/5"
+                      >
+                        <div className="mt-0.5">
+                          {item.type === "openWebsite" ? <Globe className="w-3 h-3 text-pink-400" /> :
+                           item.type === "sendWhatsApp" ? <MessageSquare className="w-3 h-3 text-green-400" /> :
+                           item.type === "controlPC" ? <Monitor className="w-3 h-3 text-red-400" /> :
+                           <Sparkles className="w-3 h-3 text-purple-400" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[11px] text-white/80 leading-tight truncate">{item.message}</p>
+                          <span className="text-[9px] text-white/30 font-mono">
+                            {item.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
       </div>
 
       {/* Footer Actions */}
