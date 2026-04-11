@@ -9,9 +9,11 @@ export class AudioStreamer {
   private source: MediaStreamAudioSourceNode | null = null;
   private stream: MediaStream | null = null;
   private onAudioData: (base64Data: string) => void;
+  private silenceThreshold: number = 0.01;
 
-  constructor(onAudioData: (base64Data: string) => void) {
+  constructor(onAudioData: (base64Data: string) => void, silenceThreshold: number = 0.01) {
     this.onAudioData = onAudioData;
+    this.silenceThreshold = silenceThreshold;
   }
 
   async start() {
@@ -29,9 +31,20 @@ export class AudioStreamer {
 
     this.processor.onaudioprocess = (e) => {
       const inputData = e.inputBuffer.getChannelData(0);
-      const pcm16 = this.floatTo16BitPCM(inputData);
-      const base64 = this.arrayBufferToBase64(pcm16);
-      this.onAudioData(base64);
+      
+      // Simple silence detection to save quota
+      let maxVal = 0;
+      for (let i = 0; i < inputData.length; i++) {
+        const abs = Math.abs(inputData[i]);
+        if (abs > maxVal) maxVal = abs;
+      }
+
+      // Only send if volume is above threshold
+      if (maxVal > this.silenceThreshold) {
+        const pcm16 = this.floatTo16BitPCM(inputData);
+        const base64 = this.arrayBufferToBase64(pcm16);
+        this.onAudioData(base64);
+      }
     };
   }
 

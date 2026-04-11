@@ -1,0 +1,95 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - uiLanguage: string (required, enum: ["English", "Hindi"])
+//   - selectedVoice: string (optional)
+//   - selectedLanguage: string (optional)
+//   - selectedPronunciationGuide: string (optional)
+//   - updatedAt: string (required, ISO 8601)
+//
+// Collection: users/{userId}/history
+// Document ID: {messageId} (Auto-generated)
+// Fields:
+//   - type: string (required)
+//   - message: string (required, max 5000 chars)
+//   - role: string (required, enum: ["user", "model"])
+//   - timestamp: string (required, ISO 8601)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "rajeshbhagat36364@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uiLanguage', 'updatedAt']) &&
+             data.uiLanguage in ['English', 'Hindi'] &&
+             isValidDateString(data.updatedAt) &&
+             (!('selectedVoice' in data) || data.selectedVoice is string) &&
+             (!('selectedLanguage' in data) || data.selectedLanguage is string) &&
+             (!('selectedPronunciationGuide' in data) || data.selectedPronunciationGuide is string) &&
+             data.keys().hasOnly(['uiLanguage', 'updatedAt', 'selectedVoice', 'selectedLanguage', 'selectedPronunciationGuide', 'role']);
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['type', 'message', 'role', 'timestamp']) &&
+             data.type is string &&
+             data.message is string && data.message.size() <= 5000 &&
+             data.role in ['user', 'model'] &&
+             isValidDateString(data.timestamp) &&
+             data.keys().hasOnly(['type', 'message', 'role', 'timestamp']);
+    }
+
+    // ================= ==============================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data) && (!('role' in request.resource.data) || request.resource.data.role == 'user');
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+
+      match /history/{messageId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidChatMessage(request.resource.data);
+        allow update, delete: if isAdmin(); // History is generally immutable for users
+      }
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
